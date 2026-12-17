@@ -82,6 +82,7 @@ def parse_session_file(path: Path, index_titles: Optional[dict] = None) -> tuple
     first_ts = ""
     meta_ts = ""
     last_ts = ""
+    cwd = ""
 
     try:
         with path.open("r", encoding="utf-8", errors="replace") as f:
@@ -113,6 +114,17 @@ def parse_session_file(path: Path, index_titles: Optional[dict] = None) -> tuple
                     v = payload.get("timestamp")
                     if isinstance(v, str) and v.strip():
                         meta_ts = v.strip()
+                if obj.get("type") == "session_meta" and not cwd:
+                    v = payload.get("cwd")
+                    if isinstance(v, str) and v.strip():
+                        cwd = v.strip()
+                    else:
+                        roots = payload.get("runtime_workspace_roots")
+                        if isinstance(roots, list):
+                            for root in roots:
+                                if isinstance(root, str) and root.strip():
+                                    cwd = root.strip()
+                                    break
                 for candidate in (
                     obj.get("session_id"),
                     obj.get("conversation_id"),
@@ -158,7 +170,7 @@ def parse_session_file(path: Path, index_titles: Optional[dict] = None) -> tuple
                             fallback_title = " ".join(text.split())
 
     except OSError as exc:
-        return path.stem, f"<读取失败: {exc}>", "", "", ""
+        return path.stem, f"<读取失败: {exc}>", "", "", "", ""
 
     if not session_id:
         # 常见文件名格式如 rollout-2026-12-16T10-00-00-<uuid>.jsonl
@@ -183,7 +195,7 @@ def parse_session_file(path: Path, index_titles: Optional[dict] = None) -> tuple
         except OSError:
             updated = ""
 
-    return session_id, format_time(created), format_time(updated), title
+    return session_id, format_time(created), format_time(updated), cwd or "-", title
 
 
 def main() -> None:
@@ -208,15 +220,16 @@ def main() -> None:
 
     rows = []
     for path in files:
-        sid, created, updated, title = parse_session_file(path, index_titles)
-        rows.append((sid, created, updated, title, str(path)))
+        sid, created, updated, cwd, title = parse_session_file(path, index_titles)
+        rows.append((sid, created, updated, cwd, title, str(path)))
 
     id_width = max(len("SESSION_ID"), *(len(r[0]) for r in rows))
     time_width = 16
-    print(f"{'SESSION_ID':<{id_width}}  {'CREATED_AT':<{time_width}}  {'UPDATED_AT':<{time_width}}  TITLE")
-    print(f"{'-' * id_width}  {'-' * time_width}  {'-' * time_width}  {'-' * 40}")
-    for sid, created, updated, title, _ in rows:
-        print(f"{sid:<{id_width}}  {created:<{time_width}}  {updated:<{time_width}}  {title}")
+    cwd_width = max(len("CWD"), *(len(r[3]) for r in rows))
+    print(f"{'SESSION_ID':<{id_width}}  {'CREATED_AT':<{time_width}}  {'UPDATED_AT':<{time_width}}  {'CWD':<{cwd_width}}  TITLE")
+    print(f"{'-' * id_width}  {'-' * time_width}  {'-' * time_width}  {'-' * cwd_width}  {'-' * 40}")
+    for sid, created, updated, cwd, title, _ in rows:
+        print(f"{sid:<{id_width}}  {created:<{time_width}}  {updated:<{time_width}}  {cwd:<{cwd_width}}  {title}")
 
 
 if __name__ == "__main__":
